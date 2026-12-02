@@ -8,7 +8,7 @@ use TutorBot\Application\Auth\AuthService;
 use TutorBot\Application\Bot\BotService;
 use TutorBot\Domain\Repository\AdminRepositoryInterface;
 use TutorBot\Domain\Repository\BotRepositoryInterface;
-use TutorBot\Infrastructure\Database\ConnectionFactory;
+use TutorBot\Infrastructure\Database\ConnectionProvider;
 use TutorBot\Infrastructure\Database\PgSql\PgSqlAdminRepository;
 use TutorBot\Infrastructure\Database\PgSql\PgSqlBotRepository;
 use TutorBot\Infrastructure\Security\CsrfService;
@@ -23,11 +23,11 @@ return static function (string $rootPath): ContainerInterface {
     $builder = new ContainerBuilder();
 
     $builder->addDefinitions([
-        PDO::class => static fn (): PDO => ConnectionFactory::createFromEnv(),
+        ConnectionProvider::class => static fn (): ConnectionProvider => new ConnectionProvider(),
         CsrfService::class => static fn (): CsrfService => new CsrfService(),
 
-        AdminRepositoryInterface::class => static fn (ContainerInterface $c): AdminRepositoryInterface => new PgSqlAdminRepository($c->get(PDO::class)),
-        BotRepositoryInterface::class => static fn (ContainerInterface $c): BotRepositoryInterface => new PgSqlBotRepository($c->get(PDO::class)),
+        AdminRepositoryInterface::class => static fn (ContainerInterface $c): AdminRepositoryInterface => new PgSqlAdminRepository($c->get(ConnectionProvider::class)),
+        BotRepositoryInterface::class => static fn (ContainerInterface $c): BotRepositoryInterface => new PgSqlBotRepository($c->get(ConnectionProvider::class)),
 
         AuthService::class => static fn (ContainerInterface $c): AuthService => new AuthService(
             $c->get(AdminRepositoryInterface::class),

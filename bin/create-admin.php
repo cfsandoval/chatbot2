@@ -12,7 +12,7 @@ $rootPath = dirname(__DIR__);
 require_once $rootPath . '/vendor/autoload.php';
 
 use TutorBot\Infrastructure\Config\EnvLoader;
-use TutorBot\Infrastructure\Database\ConnectionFactory;
+use TutorBot\Infrastructure\Database\ConnectionProvider;
 use TutorBot\Infrastructure\Database\PgSql\PgSqlAdminRepository;
 
 EnvLoader::load($rootPath);
@@ -37,8 +37,7 @@ if (strlen($password) < 8) {
 }
 
 try {
-    $pdo = ConnectionFactory::createFromEnv();
-    $repo = new PgSqlAdminRepository($pdo);
+    $repo = new PgSqlAdminRepository(new ConnectionProvider());
 
     if ($repo->findByEmail($email) !== null) {
         fwrite(STDERR, "[AVISO] Ya existe un administrador con el correo {$email}.\n");

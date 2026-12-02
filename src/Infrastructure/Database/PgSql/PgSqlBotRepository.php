@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace TutorBot\Infrastructure\Database\PgSql;
 
-use PDO;
 use Throwable;
 use TutorBot\Domain\Model\Bot;
 use TutorBot\Domain\Repository\BotRepositoryInterface;
+use TutorBot\Infrastructure\Database\ConnectionProvider;
 
 /**
  * Repositorio de chatbots-tutor y cursos Moodle asociados sobre PostgreSQL.
  */
 final class PgSqlBotRepository implements BotRepositoryInterface
 {
-    public function __construct(private readonly PDO $pdo)
+    public function __construct(private readonly ConnectionProvider $db)
     {
     }
 
@@ -23,7 +23,7 @@ final class PgSqlBotRepository implements BotRepositoryInterface
      */
     public function findAll(): array
     {
-        $rows = $this->pdo->query('SELECT * FROM bots ORDER BY id DESC')->fetchAll();
+        $rows = $this->db->get()->query('SELECT * FROM bots ORDER BY id DESC')->fetchAll();
         if ($rows === []) {
             return [];
         }
@@ -40,7 +40,7 @@ final class PgSqlBotRepository implements BotRepositoryInterface
 
     public function findById(int $id): ?Bot
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM bots WHERE id = :id LIMIT 1');
+        $stmt = $this->db->get()->prepare('SELECT * FROM bots WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
         if (!$row) {
@@ -52,7 +52,7 @@ final class PgSqlBotRepository implements BotRepositoryInterface
 
     public function findBySlug(string $slug): ?Bot
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM bots WHERE slug = :slug LIMIT 1');
+        $stmt = $this->db->get()->prepare('SELECT * FROM bots WHERE slug = :slug LIMIT 1');
         $stmt->execute([':slug' => $slug]);
         $row = $stmt->fetch();
         if (!$row) {
@@ -64,9 +64,10 @@ final class PgSqlBotRepository implements BotRepositoryInterface
 
     public function create(Bot $bot): Bot
     {
-        $this->pdo->beginTransaction();
+        $pdo = $this->db->get();
+        $pdo->beginTransaction();
         try {
-            $stmt = $this->pdo->prepare('
+            $stmt = $pdo->prepare('
                 INSERT INTO bots (
                     slug, name, description, avatar_url, welcome_message, no_answer_message,
                     language, tone, pedagogical_instructions, tutor_mode, similarity_threshold,
@@ -83,12 +84,12 @@ final class PgSqlBotRepository implements BotRepositoryInterface
             $botId = (int) $row['id'];
 
             $this->syncCourses($botId, $bot->courses);
-            $this->pdo->commit();
+            $pdo->commit();
 
             return $this->mapRow($row, $bot->courses);
         } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
             }
             throw $e;
         }
@@ -96,12 +97,13 @@ final class PgSqlBotRepository implements BotRepositoryInterface
 
     public function update(Bot $bot): Bot
     {
-        $this->pdo->beginTransaction();
+        $pdo = $this->db->get();
+        $pdo->beginTransaction();
         try {
             $params = $this->bindParams($bot);
             $params[':id'] = $bot->id;
 
-            $stmt = $this->pdo->prepare('
+            $stmt = $pdo->prepare('
                 UPDATE bots SET
                     slug = :slug,
                     name = :name,
@@ -128,12 +130,12 @@ final class PgSqlBotRepository implements BotRepositoryInterface
             $row = $stmt->fetch();
 
             $this->syncCourses((int) $bot->id, $bot->courses);
-            $this->pdo->commit();
+            $pdo->commit();
 
             return $this->mapRow($row, $bot->courses);
         } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
             }
             throw $e;
         }
@@ -141,7 +143,7 @@ final class PgSqlBotRepository implements BotRepositoryInterface
 
     public function delete(int $id): void
     {
-        $stmt = $this->pdo->prepare('DELETE FROM bots WHERE id = :id');
+        $stmt = $this->db->get()->prepare('DELETE FROM bots WHERE id = :id');
         $stmt->execute([':id' => $id]);
     }
 
@@ -176,14 +178,15 @@ final class PgSqlBotRepository implements BotRepositoryInterface
      */
     private function syncCourses(int $botId, array $courses): void
     {
-        $del = $this->pdo->prepare('DELETE FROM bot_courses WHERE bot_id = :bot_id');
+        $pdo = $this->db->get();
+        $del = $pdo->prepare('DELETE FROM bot_courses WHERE bot_id = :bot_id');
         $del->execute([':bot_id' => $botId]);
 
         if ($courses === []) {
             return;
         }
 
-        $ins = $this->pdo->prepare('
+        $ins = $pdo->prepare('
             INSERT INTO bot_courses (bot_id, moodle_course_id, course_name)
             VALUES (:bot_id, :moodle_course_id, :course_name)
             ON CONFLICT (bot_id, moodle_course_id) DO UPDATE SET course_name = EXCLUDED.course_name
@@ -202,7 +205,7 @@ final class PgSqlBotRepository implements BotRepositoryInterface
      */
     private function fetchCoursesForBot(int $botId): array
     {
-        $stmt = $this->pdo->prepare('SELECT moodle_course_id, course_name FROM bot_courses WHERE bot_id = :bot_id ORDER BY id ASC');
+        $stmt = $this->db->get()->prepare('SELECT moodle_course_id, course_name FROM bot_courses WHERE bot_id = :bot_id ORDER BY id ASC');
         $stmt->execute([':bot_id' => $botId]);
 
         return array_map(static fn (array $r): array => [
@@ -216,7 +219,7 @@ final class PgSqlBotRepository implements BotRepositoryInterface
      */
     private function fetchCoursesGrouped(): array
     {
-        $rows = $this->pdo->query('SELECT bot_id, moodle_course_id, course_name FROM bot_courses ORDER BY id ASC')->fetchAll();
+        $rows = $this->db->get()->query('SELECT bot_id, moodle_course_id, course_name FROM bot_courses ORDER BY id ASC')->fetchAll();
         $grouped = [];
         foreach ($rows as $row) {
             $grouped[(int) $row['bot_id']][] = [

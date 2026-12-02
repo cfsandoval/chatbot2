@@ -39,7 +39,16 @@ final class AuthController
         $email = (string) ($body['email'] ?? '');
         $password = (string) ($body['password'] ?? '');
 
-        $result = $this->auth->attemptLogin($email, $password);
+        try {
+            $result = $this->auth->attemptLogin($email, $password);
+        } catch (\Throwable $e) {
+            return $this->view->render($response->withStatus(503), 'auth/login', [
+                'title' => 'Iniciar sesión — TutorBot',
+                'error' => 'No se pudo conectar a la base de datos. Verifica tu conexión o .env.',
+                'email' => $email,
+            ], null);
+        }
+
         if (!$result['ok']) {
             return $this->view->render($response->withStatus(401), 'auth/login', [
                 'title' => 'Iniciar sesión — TutorBot',

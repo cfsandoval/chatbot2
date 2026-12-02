@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace TutorBot\Infrastructure\Database\PgSql;
 
-use PDO;
 use TutorBot\Domain\Model\Admin;
 use TutorBot\Domain\Repository\AdminRepositoryInterface;
+use TutorBot\Infrastructure\Database\ConnectionProvider;
 
 /**
  * Repositorio de administradores sobre PostgreSQL (PDO).
  */
 final class PgSqlAdminRepository implements AdminRepositoryInterface
 {
-    public function __construct(private readonly PDO $pdo)
+    public function __construct(private readonly ConnectionProvider $db)
     {
     }
 
     public function findByEmail(string $email): ?Admin
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM admins WHERE LOWER(email) = LOWER(:email) LIMIT 1');
+        $stmt = $this->db->get()->prepare('SELECT * FROM admins WHERE LOWER(email) = LOWER(:email) LIMIT 1');
         $stmt->execute([':email' => trim($email)]);
         $row = $stmt->fetch();
 
@@ -28,7 +28,7 @@ final class PgSqlAdminRepository implements AdminRepositoryInterface
 
     public function findById(int $id): ?Admin
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM admins WHERE id = :id LIMIT 1');
+        $stmt = $this->db->get()->prepare('SELECT * FROM admins WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
 
@@ -37,7 +37,7 @@ final class PgSqlAdminRepository implements AdminRepositoryInterface
 
     public function create(string $email, string $name, string $passwordHash): Admin
     {
-        $stmt = $this->pdo->prepare('
+        $stmt = $this->db->get()->prepare('
             INSERT INTO admins (email, name, password_hash)
             VALUES (:email, :name, :password_hash)
             RETURNING *
@@ -53,7 +53,7 @@ final class PgSqlAdminRepository implements AdminRepositoryInterface
 
     public function recordFailedAttempt(int $adminId, int $maxAttempts, int $lockoutMinutes): void
     {
-        $stmt = $this->pdo->prepare("
+        $stmt = $this->db->get()->prepare("
             UPDATE admins
             SET failed_attempts = failed_attempts + 1,
                 locked_until = CASE
@@ -73,7 +73,7 @@ final class PgSqlAdminRepository implements AdminRepositoryInterface
 
     public function recordSuccessfulLogin(int $adminId): void
     {
-        $stmt = $this->pdo->prepare('
+        $stmt = $this->db->get()->prepare('
             UPDATE admins
             SET failed_attempts = 0,
                 locked_until = NULL,

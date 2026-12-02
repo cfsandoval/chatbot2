@@ -1,0 +1,19 @@
+# Entorno y secretos
+.env
+.env.local
+.env.*.local
+
+# Dependencias
+/vendor/
+
+# Almacenamiento local (archivos subidos y logs)
+/storage/uploads/*
+!/storage/uploads/.gitkeep
+/storage/logs/*
+!/storage/logs/.gitkeep
+
+# Tests y caché
+.phpunit.result.cache
+*.log
+.DS_Store
+Thumbs.db
